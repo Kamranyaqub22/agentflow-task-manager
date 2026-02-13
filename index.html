@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description"
+        content="AgentFlow — Professional Task Manager with Team Agent roles for Web Development projects. Manage your team, track progress, and deliver on time.">
+    <title>AgentFlow — Team Task Manager</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <!-- Ambient Background -->
+    <div class="ambient-bg">
+        <div class="ambient-orb orb-1"></div>
+        <div class="ambient-orb orb-2"></div>
+        <div class="ambient-orb orb-3"></div>
+    </div>
+
+    <!-- App Container -->
+    <div id="app" class="app-container">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo">
+                    <div class="logo-icon">
+                        <svg viewBox="0 0 32 32" fill="none">
+                            <path d="M16 2L28 9V23L16 30L4 23V9L16 2Z" stroke="currentColor" stroke-width="2"
+                                fill="none" />
+                            <path d="M16 2L16 30" stroke="currentColor" stroke-width="1.5" opacity="0.5" />
+                            <path d="M4 9L28 23" stroke="currentColor" stroke-width="1.5" opacity="0.5" />
+                            <path d="M28 9L4 23" stroke="currentColor" stroke-width="1.5" opacity="0.5" />
+                            <circle cx="16" cy="16" r="4" fill="currentColor" opacity="0.8" />
+                        </svg>
+                    </div>
+                    <div class="logo-text">
+                        <span class="logo-name">AgentFlow</span>
+                        <span class="logo-tagline">Task Manager</span>
+                    </div>
+                </div>
+                <button id="sidebar-toggle" class="sidebar-toggle" aria-label="Toggle sidebar">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M15 18L9 12L15 6" />
+                    </svg>
+                </button>
+            </div>
+
+            <nav class="sidebar-nav">
+                <div class="nav-section">
+                    <span class="nav-label">Main</span>
+                    <a href="#" class="nav-item active" data-view="dashboard" id="nav-dashboard">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="3" y="3" width="7" height="7" rx="1" />
+                            <rect x="14" y="3" width="7" height="7" rx="1" />
+                            <rect x="3" y="14" width="7" height="7" rx="1" />
+                            <rect x="14" y="14" width="7" height="7" rx="1" />
+                        </svg>
+                        <span>Dashboard</span>
+                    </a>
+                    <a href="#" class="nav-item" data-view="board" id="nav-board">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <rect x="3" y="3" width="5" height="18" rx="1" />
+                            <rect x="10" y="3" width="5" height="12" rx="1" />
+                            <rect x="17" y="3" width="5" height="15" rx="1" />
+                        </svg>
+                        <span>Kanban Board</span>
+                    </a>
+                    <a href="#" class="nav-item" data-view="backlog" id="nav-backlog">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+                        </svg>
+                        <span>Backlog</span>
+                    </a>
+                    <a href="#" class="nav-item" data-view="sprints" id="nav-sprints">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+                        </svg>
+                        <span>Sprints</span>
+                    </a>
+                    <a href="#" class="nav-item" data-view="timeline" id="nav-timeline">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="3" y1="6" x2="21" y2="6" />
+                            <line x1="3" y1="12" x2="21" y2="12" />
+                            <line x1="3" y1="18" x2="21" y2="18" />
+                            <rect x="5" y="4" width="8" height="4" rx="1" fill="currentColor" opacity="0.3" />
+                            <rect x="9" y="10" width="10" height="4" rx="1" fill="currentColor" opacity="0.3" />
+                            <rect x="4" y="16" width="6" height="4" rx="1" fill="currentColor" opacity="0.3" />
+                        </svg>
+                        <span>Timeline</span>
+                    </a>
+                </div>
+
+                <div class="nav-section">
+                    <span class="nav-label">Team</span>
+                    <a href="#" class="nav-item" data-view="agents" id="nav-agents">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="9" cy="7" r="4" />
+                            <path d="M2 21v-2a4 4 0 014-4h6a4 4 0 014 4v2" />
+                            <circle cx="19" cy="7" r="3" />
+                            <path d="M23 21v-2a3 3 0 00-3-3h-1" />
+                        </svg>
+                        <span>Team Agents</span>
+                    </a>
+                    <a href="#" class="nav-item" data-view="workload" id="nav-workload">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 20V10" />
+                            <path d="M12 20V4" />
+                            <path d="M6 20v-6" />
+                        </svg>
+                        <span>Workload</span>
+                    </a>
+                </div>
+
+                <div class="nav-section">
+                    <span class="nav-label">Manage</span>
+                    <a href="#" class="nav-item" data-view="projects" id="nav-projects">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z" />
+                        </svg>
+                        <span>Projects</span>
+                    </a>
+                    <a href="#" class="nav-item" data-view="settings" id="nav-settings">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="3" />
+                            <path
+                                d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
+                        </svg>
+                        <span>Settings</span>
+                    </a>
+                </div>
+            </nav>
+
+            <!-- Active Project in Sidebar -->
+            <div class="sidebar-project">
+                <div class="project-mini-card">
+                    <div class="project-mini-progress">
+                        <svg viewBox="0 0 36 36">
+                            <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                                fill="none" stroke="rgba(255,255,255,0.1)" stroke-width="3" />
+                            <path id="sidebar-progress-ring"
+                                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                                fill="none" stroke="url(#progressGrad)" stroke-width="3" stroke-dasharray="65, 100"
+                                stroke-linecap="round" />
+                            <defs>
+                                <linearGradient id="progressGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                    <stop offset="0%" stop-color="#6366f1" />
+                                    <stop offset="100%" stop-color="#8b5cf6" />
+                                </linearGradient>
+                            </defs>
+                        </svg>
+                        <span class="progress-value" id="sidebar-progress-value">65%</span>
+                    </div>
+                    <div class="project-mini-info">
+                        <span class="project-mini-name">Website Redesign</span>
+                        <span class="project-mini-status">In Progress</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main id="main-content" class="main-content">
+            <!-- Top Bar -->
+            <header class="top-bar">
+                <div class="top-bar-left">
+                    <button id="mobile-menu-btn" class="mobile-menu-btn" aria-label="Menu">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="3" y1="6" x2="21" y2="6" />
+                            <line x1="3" y1="12" x2="21" y2="12" />
+                            <line x1="3" y1="18" x2="21" y2="18" />
+                        </svg>
+                    </button>
+                    <div class="breadcrumb">
+                        <span class="breadcrumb-project">Website Redesign</span>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <path d="M9 18l6-6-6-6" />
+                        </svg>
+                        <span class="breadcrumb-page" id="breadcrumb-page">Dashboard</span>
+                    </div>
+                </div>
+                <div class="top-bar-right">
+                    <div class="search-container">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="11" cy="11" r="8" />
+                            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                        </svg>
+                        <input type="text" id="search-input" placeholder="Search tasks, agents..." class="search-input">
+                        <kbd class="search-kbd">⌘K</kbd>
+                    </div>
+                    <button id="notification-btn" class="icon-btn notification-btn" aria-label="Notifications">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                            <path d="M13.73 21a2 2 0 01-3.46 0" />
+                        </svg>
+                        <span class="notification-badge">3</span>
+                    </button>
+                    <button id="add-task-btn" class="btn btn-primary">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <line x1="12" y1="5" x2="12" y2="19" />
+                            <line x1="5" y1="12" x2="19" y2="12" />
+                        </svg>
+                        <span>New Task</span>
+                    </button>
+                    <div class="user-avatar" id="user-avatar">
+                        <span>PM</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Dynamic Content Area -->
+            <div id="content-area" class="content-area">
+                <!-- Content rendered by JS -->
+            </div>
+        </main>
+    </div>
+
+    <!-- Auth Overlay -->
+    <div id="auth-overlay" class="auth-overlay">
+        <div class="auth-card">
+            <div class="auth-header">
+                <div class="logo">
+                    <div class="logo-icon">
+                        <svg viewBox="0 0 32 32" fill="none">
+                            <path d="M16 2L28 9V23L16 30L4 23V9L16 2Z" stroke="currentColor" stroke-width="2"
+                                fill="none" />
+                            <circle cx="16" cy="16" r="4" fill="currentColor" opacity="0.8" />
+                        </svg>
+                    </div>
+                </div>
+                <h2 id="auth-title">Welcome back</h2>
+                <p id="auth-subtitle">Sign in to your account</p>
+            </div>
+
+            <form id="auth-form">
+                <div class="form-group">
+                    <label for="auth-username">Username</label>
+                    <input type="text" id="auth-username" required placeholder="admin">
+                </div>
+                <div class="form-group">
+                    <label for="auth-password">Password</label>
+                    <input type="password" id="auth-password" required placeholder="admin">
+                </div>
+                <!-- Register Fields -->
+                <div id="register-fields" style="display:none;">
+                    <div class="form-group">
+                        <label for="auth-role">Role</label>
+                        <select id="auth-role">
+                            <option value="pm">Project Manager</option>
+                            <option value="analyst">Analyst</option>
+                            <option value="architect">Architect</option>
+                            <option value="backend">Backend Dev</option>
+                            <option value="frontend">Frontend Dev</option>
+                            <option value="designer">Designer</option>
+                            <option value="tester">Tester</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="auth-error" class="auth-error"
+                    style="color:var(--priority-critical);margin-bottom:12px;font-size:0.8125rem;display:none;"></div>
+                <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">Sign
+                    In</button>
+            </form>
+
+            <div class="auth-footer"
+                style="margin-top:20px;text-align:center;font-size:0.8125rem;color:var(--text-secondary);">
+                <span id="auth-switch-text">Don't have an account?</span>
+                <button id="auth-switch-btn" class="btn-link">Create account</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- New Task Modal -->
+    <div id="task-modal" class="modal-overlay" style="display:none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h2>Create New Task</h2>
+                <button id="modal-close" class="modal-close" aria-label="Close">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                </button>
+            </div>
+            <form id="task-form" class="modal-form">
+                <div class="form-group">
+                    <label for="task-title">Task Title</label>
+                    <input type="text" id="task-title" placeholder="e.g. Design homepage wireframe" required>
+                </div>
+                <div class="form-group">
+                    <label for="task-description">Description</label>
+                    <textarea id="task-description" rows="3" placeholder="Describe the task details..."></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="task-type">Type</label>
+                        <select id="task-type">
+                            <option value="Task" selected>📋 Task</option>
+                            <option value="Bug">🐛 Bug</option>
+                            <option value="User Story">📖 User Story</option>
+                            <option value="Feature">🚀 Feature</option>
+                            <option value="Epic">👑 Epic</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="task-assignee">Assign to Agent</label>
+                        <select id="task-assignee">
+                            <option value="">Select agent...</option>
+                            <option value="pm">🎯 Project Manager</option>
+                            <option value="analyst">📊 Analyst</option>
+                            <option value="architect">🏗️ Architect</option>
+                            <option value="backend">⚙️ Back-end Developer</option>
+                            <option value="frontend">🎨 Front-end Developer</option>
+                            <option value="designer">✨ UX/Graphic Designer</option>
+                            <option value="tester">🧪 Quality Tester</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="task-priority">Priority</label>
+                    <select id="task-priority">
+                        <option value="low">🟢 Low</option>
+                        <option value="medium" selected>🟡 Medium</option>
+                        <option value="high">🟠 High</option>
+                        <option value="critical">🔴 Critical</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="task-sprint">Sprint</label>
+                    <select id="task-sprint">
+                        <option value="">No Sprint (Backlog)</option>
+                        <!-- Populated dynamically -->
+                    </select>
+                </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label for="task-due">Due Date</label>
+                <input type="date" id="task-due">
+            </div>
+            <div class="form-group">
+                <label for="task-status">Status</label>
+                <select id="task-status">
+                    <option value="todo">To Do</option>
+                    <option value="inprogress">In Progress</option>
+                    <option value="review">In Review</option>
+                    <option value="done">Done</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="task-tags">Tags</label>
+            <input type="text" id="task-tags" placeholder="design, frontend, urgent (comma separated)">
+        </div>
+
+        <!-- Subtasks Section -->
+        <div class="form-group" id="modal-subtasks-group"
+            style="display:none;margin-top:20px;border-top:1px solid var(--border);padding-top:20px;">
+            <label style="margin-bottom:12px;display:block;">Subtasks</label>
+            <div id="subtasks-list" class="subtasks-list"
+                style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;"></div>
+            <div class="subtask-add-row" style="display:flex;gap:8px;">
+                <input type="text" id="new-subtask-input" placeholder="Add a subtask..." style="flex:1;">
+                <button type="button" id="add-subtask-btn" class="btn btn-secondary"
+                    style="width:40px;justify-content:center;">+</button>
+            </div>
+        </div>
+
+        <div class="modal-actions">
+            <button type="button" id="modal-cancel" class="btn btn-ghost">Cancel</button>
+            <button type="submit" class="btn btn-primary">Create Task</button>
+        </div>
+        </form>
+    </div>
+    </div>
+
+    <!-- Notification Panel -->
+    <div id="notification-panel" class="notification-panel" style="display:none;">
+        <div class="notification-header">
+            <h3>Notifications</h3>
+            <button id="mark-all-read" class="btn-link">Mark all read</button>
+        </div>
+        <div id="notification-list" class="notification-list">
+            <!-- Rendered by JS -->
+        </div>
+    </div>
+
+    <script src="data.js"></script>
+    <script src="app.js"></script>
+</body>
+
+</html>
