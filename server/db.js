@@ -39,6 +39,16 @@ const schema = `
         FOREIGN KEY (projectId) REFERENCES projects(id)
     );
 
+    CREATE TABLE IF NOT EXISTS agents (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        role TEXT,
+        emoji TEXT,
+        color TEXT,
+        skills TEXT, -- JSON or separated string
+        description TEXT
+    );
+
     CREATE TABLE IF NOT EXISTS tasks (
         id TEXT PRIMARY KEY,
         title TEXT NOT NULL,
@@ -55,7 +65,8 @@ const schema = `
         updatedAt TEXT,
         listOrder INTEGER,
         FOREIGN KEY (projectId) REFERENCES projects(id),
-        FOREIGN KEY (sprintId) REFERENCES sprints(id)
+        FOREIGN KEY (sprintId) REFERENCES sprints(id),
+        FOREIGN KEY (assignee) REFERENCES agents(id)
     );
 
     CREATE TABLE IF NOT EXISTS notifications (
@@ -74,6 +85,67 @@ const schema = `
         createdAt TEXT,
         FOREIGN KEY (taskId) REFERENCES tasks(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS boards (
+        id TEXT PRIMARY KEY,
+        projectId TEXT NOT NULL,
+        name TEXT NOT NULL,
+        columns TEXT, -- JSON [{id, label, color}]
+        isDefault INTEGER DEFAULT 0,
+        createdAt TEXT,
+        FOREIGN KEY (projectId) REFERENCES projects(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS comments (
+        id TEXT PRIMARY KEY,
+        taskId TEXT NOT NULL,
+        userId TEXT,
+        username TEXT NOT NULL,
+        text TEXT NOT NULL,
+        createdAt TEXT,
+        FOREIGN KEY (taskId) REFERENCES tasks(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS work_item_links (
+        id TEXT PRIMARY KEY,
+        sourceId TEXT NOT NULL,
+        targetId TEXT NOT NULL,
+        linkType TEXT NOT NULL, -- 'parent', 'child', 'related', 'blocked-by', 'blocks', 'predecessor', 'successor'
+        createdAt TEXT,
+        FOREIGN KEY (sourceId) REFERENCES tasks(id) ON DELETE CASCADE,
+        FOREIGN KEY (targetId) REFERENCES tasks(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS saved_queries (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        filters TEXT NOT NULL, -- JSON { assignee, priority, status, search, type, sprintId }
+        projectId TEXT,
+        userId TEXT,
+        createdAt TEXT,
+        FOREIGN KEY (projectId) REFERENCES projects(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS task_history (
+        id TEXT PRIMARY KEY,
+        taskId TEXT NOT NULL,
+        userId TEXT,
+        username TEXT NOT NULL,
+        field TEXT NOT NULL,
+        oldValue TEXT,
+        newValue TEXT,
+        createdAt TEXT,
+        FOREIGN KEY (taskId) REFERENCES tasks(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS task_templates (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        data TEXT NOT NULL, -- JSON { title, description, priority, type, tags, assignee }
+        projectId TEXT,
+        createdAt TEXT,
+        FOREIGN KEY (projectId) REFERENCES projects(id)
+    );
 `;
 
 
@@ -82,6 +154,19 @@ const seedProjects = [
     { id: 'proj-1', name: 'Website Redesign', description: 'Complete overhaul of the company website with modern design and improved UX.', color: 'hsl(245, 85%, 65%)', createdAt: new Date().toISOString() },
     { id: 'proj-2', name: 'Mobile App MVP', description: 'Build the first version of our cross-platform mobile application.', color: 'hsl(340, 82%, 62%)', createdAt: new Date().toISOString() },
     { id: 'proj-3', name: 'API Platform', description: 'Design and develop the public API platform for third-party integrations.', color: 'hsl(160, 75%, 50%)', createdAt: new Date().toISOString() }
+];
+
+const defaultColumns = JSON.stringify([
+    { id: 'todo', label: 'To Do', color: 'var(--status-todo)' },
+    { id: 'inprogress', label: 'In Progress', color: 'var(--status-inprogress)' },
+    { id: 'review', label: 'In Review', color: 'var(--status-review)' },
+    { id: 'done', label: 'Done', color: 'var(--status-done)' }
+]);
+
+const seedBoards = [
+    { id: 'board-1', projectId: 'proj-1', name: 'Main Board', columns: defaultColumns, isDefault: 1, createdAt: new Date().toISOString() },
+    { id: 'board-2', projectId: 'proj-2', name: 'MVP Board', columns: defaultColumns, isDefault: 1, createdAt: new Date().toISOString() },
+    { id: 'board-3', projectId: 'proj-3', name: 'API Board', columns: defaultColumns, isDefault: 1, createdAt: new Date().toISOString() }
 ];
 
 const seedTasks = [
@@ -129,6 +214,26 @@ db.serialize(() => {
         });
 
 
+        const seedAgents = [
+            { id: 'pm', name: 'Alex Morgan', role: 'Project Manager', emoji: '🎯', color: 'hsl(245, 85%, 65%)', skills: 'Scrum,Roadmapping,Sprint Planning', description: 'Drives project focus and timelines.' },
+            { id: 'analyst', name: 'Jordan Lee', role: 'Business Analyst', emoji: '📊', color: 'hsl(190, 90%, 55%)', skills: 'Requirements,User Stories,Data Modeling', description: 'Translates business needs into requirements.' },
+            { id: 'architect', name: 'Sam Rivera', role: 'Software Architect', emoji: '🏗️', color: 'hsl(38, 95%, 60%)', skills: 'System Design,API Design,Scalability', description: 'Designs system architecture.' },
+            { id: 'backend', name: 'Casey Chen', role: 'Back-end Developer', emoji: '⚙️', color: 'hsl(160, 75%, 50%)', skills: 'Node.js,Python,Databases,Security', description: 'Implements server logic and APIs.' },
+            { id: 'frontend', name: 'Riley Kim', role: 'Front-end Developer', emoji: '🎨', color: 'hsl(340, 82%, 62%)', skills: 'React,CSS,TypeScript,Animations', description: 'Builds responsive UI components.' },
+            { id: 'designer', name: 'Taylor Park', role: 'UX/Graphic Designer', emoji: '✨', color: 'hsl(280, 80%, 65%)', skills: 'Figma,User Research,Prototyping', description: 'Creates intuitive user experiences.' },
+            { id: 'tester', name: 'Morgan Davis', role: 'Quality Tester', emoji: '🧪', color: 'hsl(170, 70%, 50%)', skills: 'Automation,Regression,Bug Tracking', description: 'Ensures software quality.' }
+        ];
+
+        // Seed Agents
+        db.get("SELECT count(*) as count FROM agents", (err, row) => {
+            if (row.count === 0) {
+                console.log("Seeding agents...");
+                const stmt = db.prepare("INSERT INTO agents VALUES (?, ?, ?, ?, ?, ?, ?)");
+                seedAgents.forEach(a => stmt.run(a.id, a.name, a.role, a.emoji, a.color, a.skills, a.description));
+                stmt.finalize();
+            }
+        });
+
         // Check if projects exist, if not, seed
         db.get("SELECT count(*) as count FROM projects", (err, row) => {
             if (row.count === 0) {
@@ -137,14 +242,24 @@ db.serialize(() => {
                 seedProjects.forEach(p => projStmt.run(p.id, p.name, p.description, p.color, p.createdAt));
                 projStmt.finalize();
 
-                const taskStmt = db.prepare("INSERT INTO tasks VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                seedTasks.forEach(t => taskStmt.run(t.id, t.title, t.description, t.assignee, t.priority, t.dueDate, t.status, t.tags, t.projectId, t.createdAt, t.updatedAt, t.listOrder));
+                const taskStmt = db.prepare("INSERT INTO tasks (id, title, description, assignee, priority, dueDate, status, tags, projectId, type, sprintId, createdAt, updatedAt, listOrder) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                seedTasks.forEach(t => taskStmt.run(t.id, t.title, t.description, t.assignee, t.priority, t.dueDate, t.status, t.tags, t.projectId, t.type || 'Task', t.sprintId || null, t.createdAt, t.updatedAt, t.listOrder));
                 taskStmt.finalize();
 
                 // Seed Subtasks
                 const stStmt = db.prepare("INSERT INTO subtasks (id, taskId, title, completed, createdAt) VALUES (?, ?, ?, ?, ?)");
                 seedSubtasks.forEach(st => stStmt.run(st.id, st.taskId, st.title, st.completed, st.createdAt));
                 stStmt.finalize();
+            }
+        });
+
+        // Seed Boards if not exist
+        db.get("SELECT count(*) as count FROM boards", (err, row) => {
+            if (row.count === 0) {
+                console.log("Seeding boards...");
+                const boardStmt = db.prepare("INSERT INTO boards VALUES (?, ?, ?, ?, ?, ?)");
+                seedBoards.forEach(b => boardStmt.run(b.id, b.projectId, b.name, b.columns, b.isDefault, b.createdAt));
+                boardStmt.finalize();
             }
         });
     });

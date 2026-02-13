@@ -7,16 +7,26 @@ const API_URL = '/api'; // Relative path since frontend is served by backend
 
 const Store = {
     _state: {
-        user: null, // New
-        token: localStorage.getItem('agentflow_token') || null, // New
+        user: null,
+        token: localStorage.getItem('agentflow_token') || null,
         tasks: [],
-        subtasks: [], // New
+        subtasks: [],
         sprints: [],
+        agents: [],
         projects: [],
         notifications: [],
+        comments: [],
+        links: [],
+        queries: [],
+        history: [],
+        templates: [],
         currentView: 'dashboard',
         currentProject: 'proj-1',
-        filters: { assignee: '', priority: '', search: '' }
+        filters: { assignee: '', priority: '', search: '' },
+        boards: [],
+        currentBoard: null,
+        selectedTasks: [],
+        theme: localStorage.getItem('agentflow_theme') || 'dark'
     },
     _listeners: [],
 
@@ -41,7 +51,8 @@ const Store = {
             case 'INIT_DATA':
                 this._state.tasks = payload.tasks || [];
                 this._state.subtasks = payload.subtasks || [];
-                this._state.sprints = payload.sprints || []; // New
+                this._state.sprints = payload.sprints || [];
+                this._state.agents = payload.agents || [];
                 this._state.projects = payload.projects || [];
                 this._state.notifications = payload.notifications || [];
                 // Set initial current project if exists and not set or invalid
@@ -55,6 +66,17 @@ const Store = {
                 break;
             case 'SET_PROJECT':
                 this._state.currentProject = payload;
+                const proj = this._state.projects.find(p => p.id === payload);
+                if (proj) {
+                    $('.sidebar-project .project-mini-name').textContent = proj.name;
+                    $('.breadcrumb-project').textContent = proj.name;
+                }
+                break;
+            case 'INIT_BOARDS':
+                this._state.boards = payload;
+                if (payload.length > 0 && !this._state.currentBoard) {
+                    this._state.currentBoard = payload.find(b => b.isDefault) || payload[0];
+                }
                 break;
             case 'ADD_TASK':
                 this._state.tasks.push(payload);
@@ -103,6 +125,116 @@ const Store = {
                 this._state.sprints.push(payload);
                 this._apiCall('/sprints', 'POST', payload);
                 break;
+            case 'DELETE_SPRINT':
+                this._state.sprints = this._state.sprints.filter(s => s.id !== payload);
+                this._apiCall(`/sprints/${payload}`, 'DELETE');
+                break;
+            case 'ADD_AGENT':
+                this._state.agents.push(payload);
+                this._apiCall('/agents', 'POST', payload);
+                break;
+            case 'DELETE_AGENT':
+                this._state.agents = this._state.agents.filter(a => a.id !== payload);
+                this._apiCall(`/agents/${payload}`, 'DELETE');
+                break;
+            // BOARDS
+            case 'ADD_BOARD':
+                this._state.boards.push(payload);
+                this._state.currentBoard = payload;
+                this._apiCall('/boards', 'POST', payload);
+                break;
+            case 'UPDATE_BOARD':
+                this._state.boards = this._state.boards.map(b => b.id === payload.id ? { ...b, ...payload } : b);
+                if (this._state.currentBoard && this._state.currentBoard.id === payload.id) {
+                    this._state.currentBoard = { ...this._state.currentBoard, ...payload };
+                }
+                this._apiCall(`/boards/${payload.id}`, 'PUT', payload);
+                break;
+            case 'SET_CURRENT_BOARD': {
+                const bd = this._state.boards.find(b => b.id === payload);
+                if (bd) this._state.currentBoard = bd;
+                break;
+            }
+            // COMMENTS
+            case 'ADD_COMMENT':
+                this._state.comments.push(payload);
+                this._apiCall('/comments', 'POST', payload);
+                break;
+            case 'DELETE_COMMENT':
+                this._state.comments = this._state.comments.filter(c => c.id !== payload);
+                this._apiCall(`/comments/${payload}`, 'DELETE');
+                break;
+            // WORK ITEM LINKS
+            case 'ADD_LINK':
+                this._state.links.push(payload);
+                this._apiCall('/links', 'POST', payload);
+                break;
+            case 'DELETE_LINK':
+                this._state.links = this._state.links.filter(l => l.id !== payload);
+                this._apiCall(`/links/${payload}`, 'DELETE');
+                break;
+            // SAVED QUERIES
+            case 'ADD_QUERY':
+                this._state.queries.push(payload);
+                this._apiCall('/queries', 'POST', payload);
+                break;
+            case 'DELETE_QUERY':
+                this._state.queries = this._state.queries.filter(q => q.id !== payload);
+                this._apiCall(`/queries/${payload}`, 'DELETE');
+                break;
+            case 'LOAD_QUERY':
+                this._state.filters = { ...payload };
+                this._state.currentView = 'backlog';
+                break;
+            // TASK HISTORY
+            case 'ADD_HISTORY':
+                this._state.history.unshift(payload);
+                this._apiCall('/history', 'POST', payload);
+                break;
+            // TEMPLATES
+            case 'ADD_TEMPLATE':
+                this._state.templates.push(payload);
+                this._apiCall('/templates', 'POST', payload);
+                break;
+            case 'DELETE_TEMPLATE':
+                this._state.templates = this._state.templates.filter(t => t.id !== payload);
+                this._apiCall(`/templates/${payload}`, 'DELETE');
+                break;
+            // BULK
+            case 'TOGGLE_SELECT_TASK':
+                if (this._state.selectedTasks.includes(payload)) {
+                    this._state.selectedTasks = this._state.selectedTasks.filter(id => id !== payload);
+                } else {
+                    this._state.selectedTasks.push(payload);
+                }
+                break;
+            case 'SELECT_ALL_TASKS':
+                this._state.selectedTasks = payload;
+                break;
+            case 'CLEAR_SELECTION':
+                this._state.selectedTasks = [];
+                break;
+            case 'BULK_UPDATE': {
+                const { taskIds, changes } = payload;
+                this._state.tasks = this._state.tasks.map(t =>
+                    taskIds.includes(t.id) ? { ...t, ...changes, updatedAt: new Date().toISOString() } : t
+                );
+                taskIds.forEach(id => this._apiCall(`/tasks/${id}`, 'PUT', { ...changes, updatedAt: new Date().toISOString() }));
+                this._state.selectedTasks = [];
+                break;
+            }
+            case 'BULK_DELETE': {
+                this._state.tasks = this._state.tasks.filter(t => !payload.includes(t.id));
+                payload.forEach(id => this._apiCall(`/tasks/${id}`, 'DELETE'));
+                this._state.selectedTasks = [];
+                break;
+            }
+            // THEME
+            case 'SET_THEME':
+                this._state.theme = payload;
+                localStorage.setItem('agentflow_theme', payload);
+                document.documentElement.setAttribute('data-theme', payload);
+                break;
         }
 
         this._notify();
@@ -111,6 +243,9 @@ const Store = {
     async _apiCall(endpoint, method = 'GET', body = null) {
         // Auth Guard: Skip if no token (except for auth routes)
         if (!this._state.token && !endpoint.includes('/auth/')) return;
+
+        // If getting agents and we haven't fetched them yet, we might return empty if called too early
+        // But Store.agents should be populated on INIT_DATA
 
         try {
             const options = {
@@ -168,21 +303,37 @@ const Store = {
             this._state.user = user;
             updateUserAvatar(user);
 
-            const [tasks, subtasks, sprints, projects, notifications] = await Promise.all([
+            const [tasks, subtasks, sprints, agents, projects, notifications, boards, comments, links, queries, history, templates] = await Promise.all([
                 this._apiCall('/tasks'),
                 this._apiCall('/subtasks'),
-                this._apiCall(`/sprints?projectId=${this._state.currentProject}`), // Fetch sprints
+                this._apiCall(`/sprints?projectId=${this._state.currentProject}`),
+                this._apiCall('/agents'),
                 this._apiCall('/projects'),
-                this._apiCall('/notifications')
+                this._apiCall('/notifications'),
+                this._apiCall(`/boards?projectId=${this._state.currentProject}`),
+                this._apiCall('/comments'),
+                this._apiCall('/links'),
+                this._apiCall(`/queries?projectId=${this._state.currentProject}`),
+                this._apiCall('/history'),
+                this._apiCall(`/templates?projectId=${this._state.currentProject}`)
             ]);
 
             this.dispatch('INIT_DATA', {
                 tasks: tasks || [],
                 subtasks: subtasks || [],
                 sprints: sprints || [],
+                agents: agents || [],
                 projects: projects || [],
                 notifications: notifications || []
             });
+            this.dispatch('INIT_BOARDS', boards || []);
+            this._state.comments = comments || [];
+            this._state.links = links || [];
+            this._state.queries = queries || [];
+            this._state.history = history || [];
+            this._state.templates = templates || [];
+            // Apply saved theme
+            document.documentElement.setAttribute('data-theme', this._state.theme);
         } catch (e) {
             console.error("Failed to fetch initial data:", e);
         }
@@ -281,7 +432,7 @@ function setupAuth() {
     const avatar = $('#user-avatar');
     if (avatar) {
         avatar.onclick = () => {
-            if (confirm('Log out?')) Store.dispatch('LOGOUT');
+            showConfirm('Log out?', () => Store.dispatch('LOGOUT'));
         };
     }
 }
@@ -329,6 +480,21 @@ function setupEventListeners() {
     });
     $('#task-modal').addEventListener('click', (e) => {
         if (e.target === $('#task-modal')) closeTaskModal();
+    });
+
+    // Agent Modal
+    $('#agent-modal-close').addEventListener('click', closeAgentModal);
+    $('#agent-cancel').addEventListener('click', closeAgentModal);
+    $('#agent-modal').addEventListener('click', (e) => {
+        if (e.target === $('#agent-modal')) closeAgentModal();
+    });
+    $('#agent-form').addEventListener('submit', handleAgentSubmit);
+
+    // Confirm Modal Listeners
+    $('#confirm-cancel').addEventListener('click', () => $('#confirm-modal').style.display = 'none');
+    $('#confirm-ok').addEventListener('click', () => {
+        if (window._confirmCallback) window._confirmCallback();
+        $('#confirm-modal').style.display = 'none';
     });
 
     // Task form
@@ -387,6 +553,7 @@ function openTaskModal(taskId) {
             $('#task-sprint').value = task.sprintId || ''; // New
             $('#task-tags').value = (task.tags || []).join(', ');
             $('.modal-header h2').textContent = 'Edit Task';
+            $('#task-form button[type="submit"]').textContent = 'Update Task';
 
             // Subtasks
             subtaskGroup.style.display = 'block';
@@ -394,7 +561,9 @@ function openTaskModal(taskId) {
         }
     } else {
         $('#task-form').reset();
+        $('#task-form').reset();
         $('.modal-header h2').textContent = 'Create New Task';
+        $('#task-form button[type="submit"]').textContent = 'Create Task';
         subtaskGroup.style.display = 'none'; // distinct creation flow
         $('#subtasks-list').innerHTML = '';
     }
@@ -405,12 +574,26 @@ function openTaskModal(taskId) {
     sprintSelect.innerHTML = '<option value="">No Sprint (Backlog)</option>' +
         sprints.map(s => `<option value="${s.id}">${s.name} (${s.status})</option>`).join('');
 
+    // Populate Assignee Dropdown Dynamically
+    const assigneeSelect = $('#task-assignee');
+    const agents = Store.getState().agents;
+    assigneeSelect.innerHTML = '<option value="">Select agent...</option>' +
+        agents.map(a => `<option value="${a.id}">${a.emoji} ${a.name} (${a.role})</option>`).join('');
+
     if (editingTaskId) {
         const t = Store.getState().tasks.find(t => t.id === editingTaskId);
-        if (t && t.sprintId) sprintSelect.value = t.sprintId;
+        if (t) {
+            if (t.sprintId) sprintSelect.value = t.sprintId;
+            if (t.assignee) assigneeSelect.value = t.assignee;
+        }
     }
 
     modal.style.display = 'flex';
+
+    // Render extra tabs (comments, links, history) if editing
+    if (editingTaskId) {
+        setTimeout(() => renderTaskModalTabs(editingTaskId), 10);
+    }
 }
 
 function renderModalSubtasks(taskId) {
@@ -419,7 +602,7 @@ function renderModalSubtasks(taskId) {
     list.innerHTML = subtasks.map(s => `
         <div class="subtask-item" style="display:flex;align-items:center;gap:8px;background:var(--bg-tertiary);padding:8px;border-radius:var(--radius-md);">
             <input type="checkbox" ${s.completed ? 'checked' : ''} onchange="toggleSubtask('${s.id}', this.checked)">
-            <input type="text" value="${s.title}" style="flex:1;background:transparent;border:none;color:var(--text-primary);text-decoration:${s.completed ? 'line-through' : 'none'};opacity:${s.completed ? 0.7 : 1}" readonly>
+            <span style="flex:1;color:var(--text-primary);text-decoration:${s.completed ? 'line-through' : 'none'};opacity:${s.completed ? 0.7 : 1}">${s.title}</span>
             <button onclick="deleteSubtask('${s.id}')" style="background:none;border:none;color:var(--text-tertiary);cursor:pointer;padding:4px;" title="Delete">✕</button>
         </div>
     `).join('');
@@ -444,19 +627,25 @@ function addSubtaskFromModal() {
 
 window.toggleSubtask = (id, checked) => {
     Store.dispatch('TOGGLE_SUBTASK', { id, completed: checked ? 1 : 0 });
-    const input = $(`input[onchange="toggleSubtask('${id}', this.checked)"]`).nextElementSibling;
-    if (input) {
-        input.style.textDecoration = checked ? 'line-through' : 'none';
-        input.style.opacity = checked ? '0.7' : '1';
+    const span = $(`input[onchange="toggleSubtask('${id}', this.checked)"]`).nextElementSibling;
+    if (span) {
+        span.style.textDecoration = checked ? 'line-through' : 'none';
+        span.style.opacity = checked ? '0.7' : '1';
     }
 };
 
 window.deleteSubtask = (id) => {
-    if (confirm('Delete subtask?')) {
+    showConfirm('Delete subtask?', () => {
         Store.dispatch('DELETE_SUBTASK', id);
         setTimeout(() => renderModalSubtasks(editingTaskId), 50);
-    }
+    });
 };
+
+function showConfirm(msg, callback) {
+    $('#confirm-message').textContent = msg;
+    $('#confirm-modal').style.display = 'flex';
+    window._confirmCallback = callback;
+}
 
 function closeTaskModal() {
     $('#task-modal').style.display = 'none';
@@ -480,6 +669,28 @@ function handleTaskSubmit(e) {
     };
 
     if (editingTaskId) {
+        // Record history for changed fields
+        const oldTask = Store.getState().tasks.find(t => t.id === editingTaskId);
+        if (oldTask) {
+            const user = Store.getState().user;
+            const fieldsToTrack = ['title', 'description', 'assignee', 'priority', 'dueDate', 'status', 'type', 'sprintId'];
+            fieldsToTrack.forEach(field => {
+                const oldVal = oldTask[field] || '';
+                const newVal = taskData[field] || '';
+                if (String(oldVal) !== String(newVal)) {
+                    Store.dispatch('ADD_HISTORY', {
+                        id: generateId(),
+                        taskId: editingTaskId,
+                        userId: user?.id || '',
+                        username: user?.username || 'Unknown',
+                        field,
+                        oldValue: String(oldVal),
+                        newValue: String(newVal),
+                        createdAt: new Date().toISOString()
+                    });
+                }
+            });
+        }
         Store.dispatch('UPDATE_TASK', { id: editingTaskId, ...taskData });
     } else {
         Store.dispatch('ADD_TASK', {
@@ -579,25 +790,25 @@ function renderDashboard(state) {
             <p class="view-subtitle">Overview of your project progress and team activity</p>
         </div>
         <div class="stats-grid">
-            <div class="stat-card stagger-in" style="--card-accent: var(--accent-pm); animation-delay: 0s">
+            <div class="stat-card stagger-in" style="--card-accent: var(--accent-pm); animation-delay: 0s; cursor:pointer;" onclick="Store.dispatch('SET_VIEW','board');Store.dispatch('SET_FILTER',{assignee:'', search:''});">
                 <div class="stat-icon" style="background: rgba(99,102,241,0.15); color: var(--accent-pm);">📋</div>
                 <div class="stat-value">${total}</div>
                 <div class="stat-label">Total Tasks</div>
                 <div class="stat-trend up">↑ Active project</div>
             </div>
-            <div class="stat-card stagger-in" style="--card-accent: var(--status-done); animation-delay: 0.05s">
+            <div class="stat-card stagger-in" style="--card-accent: var(--status-done); animation-delay: 0.05s; cursor:pointer;" onclick="Store.dispatch('SET_VIEW','board');Store.dispatch('SET_FILTER',{search:'status:done'});">
                 <div class="stat-icon" style="background: rgba(34,197,94,0.15); color: var(--status-done);">✅</div>
                 <div class="stat-value">${done}</div>
                 <div class="stat-label">Completed</div>
                 <div class="stat-trend up">${total > 0 ? Math.round((done / total) * 100) : 0}% done</div>
             </div>
-            <div class="stat-card stagger-in" style="--card-accent: var(--status-inprogress); animation-delay: 0.1s">
+            <div class="stat-card stagger-in" style="--card-accent: var(--status-inprogress); animation-delay: 0.1s; cursor:pointer;" onclick="Store.dispatch('SET_VIEW','board');Store.dispatch('SET_FILTER',{search:'status:inprogress'});">
                 <div class="stat-icon" style="background: rgba(59,130,246,0.15); color: var(--status-inprogress);">🔄</div>
                 <div class="stat-value">${inProgress}</div>
                 <div class="stat-label">In Progress</div>
                 <div class="stat-trend up">Active now</div>
             </div>
-            <div class="stat-card stagger-in" style="--card-accent: var(--priority-critical); animation-delay: 0.15s">
+            <div class="stat-card stagger-in" style="--card-accent: var(--priority-critical); animation-delay: 0.15s; cursor:pointer;" onclick="Store.dispatch('SET_VIEW','timeline');">
                 <div class="stat-icon" style="background: rgba(239,68,68,0.15); color: var(--priority-critical);">⚠️</div>
                 <div class="stat-value">${overdue}</div>
                 <div class="stat-label">Overdue</div>
@@ -627,6 +838,8 @@ function renderDashboard(state) {
                 </div>
             </div>
         </div>
+        ${renderVelocityWidget(state)}
+        ${renderTaskDistributionWidget(state)}
     `;
 }
 
@@ -653,7 +866,7 @@ function renderActivityFeed(state) {
 
 function renderTeamMini(state) {
     const tasks = state.tasks.filter(t => t.projectId === state.currentProject);
-    return '<div class="team-mini-grid">' + AGENTS.map(a => {
+    return '<div class="team-mini-grid">' + state.agents.map(a => {
         const count = tasks.filter(t => t.assignee === a.id && t.status !== 'done').length;
         return `<div class="team-mini-item" onclick="Store.dispatch('SET_VIEW','agents')">
             <div class="team-mini-avatar" style="background:${a.color}20;border:1px solid ${a.color}40;">${a.emoji}</div>
@@ -673,7 +886,7 @@ function renderDeadlines(state) {
         .slice(0, 5);
     if (upcoming.length === 0) return '<div class="empty-state"><div class="empty-state-text">No upcoming deadlines</div></div>';
     return upcoming.map(t => `
-        <div class="deadline-item">
+        <div class="deadline-item" style="cursor:pointer;" onclick="openTaskModal('${t.id}')">
             <div class="deadline-info">
                 <div class="deadline-dot" style="background:${getPriorityColor(t.priority)}"></div>
                 <div class="deadline-title">${t.title}</div>
@@ -686,36 +899,45 @@ function renderDeadlines(state) {
 // ===== KANBAN BOARD VIEW =====
 function renderBoard(state) {
     const tasks = getFilteredTasks(state);
-    const columns = ['todo', 'inprogress', 'review', 'done'];
-    const columnConfig = {
-        todo: { label: 'To Do', color: 'var(--status-todo)' },
-        inprogress: { label: 'In Progress', color: 'var(--status-inprogress)' },
-        review: { label: 'In Review', color: 'var(--status-review)' },
-        done: { label: 'Done', color: 'var(--status-done)' }
-    };
+    const board = state.currentBoard;
+
+    if (!board) return '<div class="empty-state">Loading board...</div>';
+
+    const columns = board.columns; // [{id, label, color}]
 
     return `
-        <div class="view-header">
-            <h1 class="view-title">Kanban Board</h1>
-            <p class="view-subtitle">Drag and drop tasks to update their status</p>
+        <div class="view-header" style="display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+                 <div style="display:flex;align-items:center;gap:8px;">
+                    <select onchange="Store.dispatch('SET_CURRENT_BOARD', this.value)" style="font-size:1.75rem;font-weight:800;border:none;background:transparent;color:var(--text-primary);cursor:pointer;padding:0;margin:0;appearance:none;-webkit-appearance:none;">
+                        ${state.boards.filter(b => b.projectId === state.currentProject).map(b => `<option value="${b.id}" ${b.id === board.id ? 'selected' : ''}>${b.name} ▾</option>`).join('')}
+                    </select>
+                 </div>
+                <p class="view-subtitle">Drag and drop tasks to update status</p>
+            </div>
+            <div style="display:flex;gap:10px;">
+                <button class="btn btn-ghost" onclick="addBoardColumn()">+ Column</button>
+                <button class="btn btn-primary" onclick="createBoard()">+ New Board</button>
+            </div>
         </div>
         <div class="board-filters">
             <div class="filter-chip ${state.filters.assignee === '' ? 'active' : ''}" onclick="Store.dispatch('SET_FILTER',{assignee:''})">All Agents</div>
-            ${AGENTS.map(a => `<div class="filter-chip ${state.filters.assignee === a.id ? 'active' : ''}" onclick="Store.dispatch('SET_FILTER',{assignee:'${a.id}'})">${a.emoji} ${a.name.split(' ')[0]}</div>`).join('')}
+            ${state.agents.map(a => `<div class="filter-chip ${state.filters.assignee === a.id ? 'active' : ''}" onclick="Store.dispatch('SET_FILTER',{assignee:'${state.filters.assignee === a.id ? '' : a.id}'})">${a.emoji} ${a.name.split(' ')[0]}</div>`).join('')}
+            <div class="filter-chip ${state.filters.priority === 'high' ? 'active' : ''}" onclick="Store.dispatch('SET_FILTER',{priority:'${state.filters.priority === 'high' ? '' : 'high'}'})">🔥 High Priority</div>
+            <input type="text" placeholder="Search..." class="search-input" style="width:150px;font-size:0.75rem;border-bottom:1px solid var(--border);padding:4px;" oninput="Store.dispatch('SET_FILTER',{search:this.value})">
         </div>
         <div class="kanban-container">
             ${columns.map(col => {
-        const colTasks = tasks.filter(t => t.status === col).sort((a, b) => a.order - b.order);
-        const cfg = columnConfig[col];
-        return `<div class="kanban-column" data-status="${col}">
+        const colTasks = tasks.filter(t => t.status === col.id).sort((a, b) => (a.listOrder || 0) - (b.listOrder || 0));
+        return `<div class="kanban-column" data-status="${col.id}" ondragover="event.preventDefault();this.querySelector('.column-body').classList.add('drag-over')" ondragleave="this.querySelector('.column-body').classList.remove('drag-over')" ondrop="handleDrop(event, '${col.id}')">
                     <div class="column-header">
                         <div class="column-title-wrap">
-                            <div class="column-dot" style="background:${cfg.color}"></div>
-                            <span class="column-title">${cfg.label}</span>
+                            <div class="column-dot" style="background:${col.color}"></div>
+                            <span class="column-title">${col.label}</span>
                         </div>
                         <span class="column-count">${colTasks.length}</span>
                     </div>
-                    <div class="column-body" data-status="${col}">
+                    <div class="column-body" data-status="${col.id}">
                         ${colTasks.map(t => renderTaskCard(t)).join('')}
                     </div>
                 </div>`;
@@ -730,10 +952,10 @@ function renderTaskCard(task) {
     const completedSub = subtasks.filter(s => s.completed).length;
 
     return `
-        <div class="task-card" draggable="true" data-task-id="${task.id}" style="--card-priority:${getPriorityColor(task.priority)}">
+        <div class="task-card" draggable="true" data-task-id="${task.id}" style="--card-priority:${getPriorityColor(task.priority)}" onclick="openTaskModal('${task.id}')">
             <div class="task-card-actions">
-                <button class="task-action-btn" onclick="openTaskModal('${task.id}')" title="Edit">✏️</button>
-                <button class="task-action-btn" onclick="deleteTask('${task.id}')" title="Delete">🗑️</button>
+                <button class="task-action-btn" title="Edit">✏️</button>
+                <button class="task-action-btn" onclick="event.stopPropagation();deleteTask('${task.id}')" title="Delete">🗑️</button>
             </div>
             <div class="task-card-title">${task.title}</div>
             ${task.description ? `<div class="task-card-desc">${task.description}</div>` : ''}
@@ -748,7 +970,9 @@ function renderTaskCard(task) {
 
             <div class="task-card-footer">
                 <div class="task-card-meta">
-                    ${agent ? `<div class="task-card-assignee" style="background:${agent.color}20;border:1px solid ${agent.color}40;" title="${agent.name}">${agent.emoji}</div>` : ''}
+                    ${agent ? `<div class="task-card-assignee" style="background:${agent.color}20;border:1px solid ${agent.color}40;padding-right:8px;display:flex;align-items:center;gap:4px;" title="${agent.name}">
+                        ${agent.emoji} <span style="font-size:0.75rem;">${agent.name.split(' ')[0]}</span>
+                    </div>` : ''}
                     ${task.dueDate ? `<div class="task-card-due ${isOverdue(task.dueDate) && task.status !== 'done' ? 'overdue' : ''}">${formatDate(task.dueDate)}</div>` : ''}
                 </div>
                 <div class="task-card-tags">
@@ -764,13 +988,18 @@ function getFilteredTasks(state) {
     if (state.filters.assignee) tasks = tasks.filter(t => t.assignee === state.filters.assignee);
     if (state.filters.search) {
         const q = state.filters.search.toLowerCase();
-        tasks = tasks.filter(t => t.title.toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q));
+        if (q.startsWith('status:')) {
+            const status = q.split(':')[1];
+            tasks = tasks.filter(t => t.status === status);
+        } else {
+            tasks = tasks.filter(t => t.title.toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q));
+        }
     }
     return tasks;
 }
 
 function deleteTask(id) {
-    if (confirm('Delete this task?')) Store.dispatch('DELETE_TASK', id);
+    showConfirm('Delete this task?', () => Store.dispatch('DELETE_TASK', id));
 }
 
 // ===== DRAG AND DROP =====
@@ -799,6 +1028,31 @@ function setupDragAndDrop() {
     });
 }
 
+window.handleDrop = (event, newStatus) => {
+    event.preventDefault();
+    const col = event.currentTarget.querySelector('.column-body') || event.currentTarget;
+    col.classList.remove('drag-over');
+    const taskId = event.dataTransfer.getData('text/plain');
+    if (taskId && newStatus) {
+        // Record history
+        const task = Store.getState().tasks.find(t => t.id === taskId);
+        const user = Store.getState().user;
+        if (task && task.status !== newStatus) {
+            Store.dispatch('ADD_HISTORY', {
+                id: generateId(),
+                taskId,
+                userId: user?.id || '',
+                username: user?.username || 'System',
+                field: 'status',
+                oldValue: task.status,
+                newValue: newStatus,
+                createdAt: new Date().toISOString()
+            });
+        }
+        Store.dispatch('MOVE_TASK', { id: taskId, status: newStatus });
+    }
+};
+
 // ===== AGENTS VIEW =====
 function renderAgents(state) {
     const tasks = state.tasks.filter(t => t.projectId === state.currentProject);
@@ -806,14 +1060,16 @@ function renderAgents(state) {
         <div class="view-header">
             <h1 class="view-title">Team Agents</h1>
             <p class="view-subtitle">Your development team and their current assignments</p>
+            <button class="btn btn-primary" onclick="openAgentModal()">+ New Agent</button>
         </div>
         <div class="agents-grid">
-            ${AGENTS.map((a, i) => {
+            ${state.agents.map((a, i) => {
         const agentTasks = tasks.filter(t => t.assignee === a.id);
         const activeTasks = agentTasks.filter(t => t.status !== 'done').length;
         const doneTasks = agentTasks.filter(t => t.status === 'done').length;
         const workload = agentTasks.length > 0 ? Math.round((activeTasks / Math.max(agentTasks.length, 5)) * 100) : 0;
-        return `<div class="agent-card stagger-in" style="--agent-color:${a.color}; animation-delay:${i * 0.05}s">
+        return `<div class="agent-card stagger-in" style="--agent-color:${a.color}; animation-delay:${i * 0.05}s; position:relative;">
+                    <button onclick="deleteAgent('${a.id}')" style="position:absolute;top:10px;right:10px;background:none;border:none;color:var(--text-tertiary);cursor:pointer;" title="Remove Agent">✕</button>
                     <div class="agent-card-header">
                         <div class="agent-avatar-lg">${a.emoji}</div>
                         <div class="agent-name">${a.name}</div>
@@ -822,7 +1078,7 @@ function renderAgents(state) {
                     <div class="agent-card-body">
                         <div class="agent-desc">${a.description}</div>
                         <div class="agent-skills">
-                            ${a.skills.map(s => `<span class="skill-pill" style="color:${a.color};border-color:${a.color}40;background:${a.color}10">${s}</span>`).join('')}
+                            ${(Array.isArray(a.skills) ? a.skills : (a.skills || '').split(',')).map(s => `<span class="skill-pill" style="color:${a.color};border-color:${a.color}40;background:${a.color}10">${s.trim()}</span>`).join('')}
                         </div>
                         <div style="display:flex;gap:16px;margin-bottom:12px;font-size:0.8125rem;">
                             <span style="color:var(--text-tertiary)">Active: <strong style="color:var(--text-primary)">${activeTasks}</strong></span>
@@ -840,6 +1096,41 @@ function renderAgents(state) {
         </div>
     `;
 }
+
+function openAgentModal() {
+    $('#agent-form').reset();
+    $('#agent-modal').style.display = 'flex';
+}
+
+function closeAgentModal() {
+    $('#agent-modal').style.display = 'none';
+}
+
+function handleAgentSubmit(e) {
+    e.preventDefault();
+    const name = $('#agent-name').value.trim();
+    const role = $('#agent-role').value.trim();
+    const skills = $('#agent-skills').value.trim();
+
+    if (name) {
+        Store.dispatch('ADD_AGENT', {
+            id: generateId(),
+            name,
+            role,
+            emoji: '👤',
+            color: `hsl(${Math.random() * 360}, 70%, 60%)`,
+            skills: skills ? skills.split(',').map(s => s.trim()) : [],
+            description: 'New team member'
+        });
+        closeAgentModal();
+    }
+}
+
+window.deleteAgent = (id) => {
+    showConfirm('Remove this agent from the team?', () => {
+        Store.dispatch('DELETE_AGENT', id);
+    });
+};
 
 // ===== TIMELINE VIEW =====
 function renderTimeline(state) {
@@ -897,7 +1188,7 @@ function renderWorkload(state) {
             <p class="view-subtitle">Task distribution across team agents</p>
         </div>
         <div class="workload-grid">
-            ${AGENTS.map(a => {
+            ${state.agents.map(a => {
         const agentTasks = tasks.filter(t => t.assignee === a.id);
         return `<div class="workload-card">
                     <div class="workload-agent">
@@ -924,37 +1215,69 @@ function renderWorkload(state) {
 
 // ===== BACKLOG VIEW =====
 function renderBacklog(state) {
-    const tasks = state.tasks.filter(t => t.projectId === state.currentProject && !t.sprintId);
+    const allTasks = state.tasks.filter(t => t.projectId === state.currentProject);
+    // Apply filters
+    let tasks = allTasks.filter(t => !t.sprintId);
+    if (state.filters.assignee) tasks = tasks.filter(t => t.assignee === state.filters.assignee);
+    if (state.filters.priority) tasks = tasks.filter(t => t.priority === state.filters.priority);
+    if (state.filters.search) tasks = tasks.filter(t => t.title.toLowerCase().includes(state.filters.search.toLowerCase()));
+
+    const templates = state.templates.filter(t => t.projectId === state.currentProject);
 
     return `
-        <div class="view-header">
-            <h1 class="view-title">Backlog</h1>
-            <p class="view-subtitle">Prioritize work for future sprints</p>
+        <div class="view-header" style="display:flex;justify-content:space-between;align-items:flex-start;">
+            <div>
+                <h1 class="view-title">Backlog</h1>
+                <p class="view-subtitle">Prioritize work for future sprints</p>
+            </div>
+            <div style="display:flex;gap:8px;">
+                <button class="btn btn-ghost" onclick="saveCurrentQuery()">💾 Save Query</button>
+                <button class="btn btn-ghost" onclick="exportCSV()">📥 Export CSV</button>
+                <button class="btn btn-primary" onclick="openTaskModal(null)">+ Add Item</button>
+            </div>
         </div>
-        
+        ${renderSavedQueries(state)}
+        ${renderBulkBar(state)}
+        <div class="board-filters" style="margin-bottom:12px;">
+            <div class="filter-chip ${state.filters.assignee === '' ? 'active' : ''}" onclick="Store.dispatch('SET_FILTER',{assignee:''})">All</div>
+            ${state.agents.map(a => `<div class="filter-chip ${state.filters.assignee === a.id ? 'active' : ''}" onclick="Store.dispatch('SET_FILTER',{assignee:'${state.filters.assignee === a.id ? '' : a.id}'})"> ${a.emoji} ${a.name.split(' ')[0]}</div>`).join('')}
+            <input type="text" id="search-input" placeholder="Search tasks..." class="search-input" style="width:150px;font-size:0.75rem;border-bottom:1px solid var(--border);padding:4px;" value="${state.filters.search || ''}" oninput="Store.dispatch('SET_FILTER',{search:this.value})">
+        </div>
+        ${templates.length > 0 ? `
+            <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:0.75rem;color:var(--text-tertiary);align-self:center;">Templates:</span>
+                ${templates.map(t => `<button class="btn btn-ghost" style="font-size:0.75rem;padding:4px 8px;" onclick="openTaskModal(null);setTimeout(()=>loadTemplate('${t.id}'),100)">${t.name}</button>`).join('')}
+            </div>
+        ` : ''}
         <div class="card">
             <div class="card-header">
                 <h3 class="card-title">Backlog Items (${tasks.length})</h3>
-                <button class="btn btn-primary" onclick="openTaskModal(null)">+ Add Item</button>
+                <div style="display:flex;gap:8px;">
+                    <button class="btn btn-ghost" style="font-size:0.75rem;" onclick="Store.dispatch('SELECT_ALL_TASKS', ${JSON.stringify(tasks.map(t => t.id))})">Select All</button>
+                </div>
             </div>
             <div class="task-list">
-                ${tasks.length === 0 ? '<div class="empty-state">No backlog items</div>' : tasks.map(t => renderBacklogItem(t)).join('')}
+                ${tasks.length === 0 ? '<div class="empty-state">No backlog items matching filters</div>' : tasks.map(t => renderBacklogItem(t, state)).join('')}
             </div>
         </div>
     `;
 }
 
-function renderBacklogItem(task) {
+function renderBacklogItem(task, state) {
     const priorityColor = getPriorityColor(task.priority);
     const typeIcon = getTaskTypeIcon(task.type);
+    const isSelected = state && state.selectedTasks.includes(task.id);
+    const agent = getAgentById(task.assignee);
+    const linkCount = (state ? state.links : Store.getState().links).filter(l => l.sourceId === task.id || l.targetId === task.id).length;
 
     return `
-        <div class="task-list-item" onclick="openTaskModal('${task.id}')" style="display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--border);cursor:pointer;transition:background 0.2s;">
+        <div class="task-list-item" style="display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--border);cursor:pointer;transition:background 0.2s;${isSelected ? 'background:rgba(99,102,241,0.1);' : ''}" onclick="openTaskModal('${task.id}')">
+            <input type="checkbox" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation();Store.dispatch('TOGGLE_SELECT_TASK','${task.id}')" style="cursor:pointer;">
             <div style="width:4px;height:24px;border-radius:2px;background:${priorityColor}"></div>
             <div style="font-size:1.2rem;" title="${task.type || 'Task'}">${typeIcon}</div>
             <div style="flex:1;">
                 <div style="font-weight:500;color:var(--text-primary);">${task.title}</div>
-                <div style="font-size:0.8rem;color:var(--text-tertiary);">#${task.listOrder || 0} • ${task.status}</div>
+                <div style="font-size:0.8rem;color:var(--text-tertiary);">#${task.listOrder || 0} • ${task.status}${agent ? ' • ' + agent.emoji + ' ' + agent.name.split(' ')[0] : ''}${linkCount > 0 ? ' • 🔗' + linkCount : ''}</div>
             </div>
             <div style="display:flex;gap:8px;">
                 ${(task.tags || []).slice(0, 2).map(t => `<span class="task-tag">${t}</span>`).join('')}
@@ -1004,6 +1327,9 @@ function renderSprintCard(sprint, state) {
                     <div style="font-size:0.8rem;color:var(--text-tertiary);">${formatDate(sprint.startDate)} - ${formatDate(sprint.endDate)} • <span style="text-transform:capitalize;color:var(--accent-pm);">${sprint.status}</span></div>
                 </div>
                 <div style="text-align:right;">
+                    <div style="display:flex;gap:4px;justify-content:flex-end;margin-bottom:4px;">
+                        <button class="btn-link" style="font-size:0.7rem;" onclick="deleteSprint('${sprint.id}')">Delete</button>
+                    </div>
                     <div style="font-size:1.5rem;font-weight:700;">${progress}%</div>
                     <div style="font-size:0.8rem;color:var(--text-tertiary);">${done}/${total} tasks</div>
                 </div>
@@ -1011,6 +1337,8 @@ function renderSprintCard(sprint, state) {
             <div style="height:6px;background:var(--bg-tertiary);border-radius:3px;margin-top:12px;overflow:hidden;">
                 <div style="width:${progress}%;height:100%;background:var(--accent-pm);"></div>
             </div>
+            ${renderBurndownChart(sprint.id)}
+            ${renderCapacitySection(state, sprint.id)}
         </div>
     `;
 }
@@ -1029,6 +1357,12 @@ window.createSprint = () => {
         status: 'future',
         projectId: Store.getState().currentProject,
         createdAt: new Date().toISOString()
+    });
+};
+
+window.deleteSprint = (id) => {
+    showConfirm('Delete this sprint?', () => {
+        Store.dispatch('DELETE_SPRINT', id);
     });
 };
 
@@ -1141,3 +1475,560 @@ function attachContentListeners() {
     // Re-setup drag and drop if on board view
     if (Store.getState().currentView === 'board') setupDragAndDrop();
 }
+
+// ===== GLOBAL UTILS OVERRIDE =====
+window.getAgentById = (id) => {
+    return Store.getState().agents.find(a => a.id === id) || null;
+};
+
+window.createBoard = () => {
+    const name = prompt("Board Name (e.g. Planning Board):");
+    if (!name) return;
+    Store.dispatch('ADD_BOARD', {
+        id: generateId(),
+        projectId: Store.getState().currentProject,
+        name,
+        columns: [
+            { id: 'todo', label: 'To Do', color: 'var(--status-todo)' },
+            { id: 'doing', label: 'Doing', color: 'var(--status-inprogress)' },
+            { id: 'done', label: 'Done', color: 'var(--status-done)' }
+        ],
+        isDefault: 0,
+        createdAt: new Date().toISOString()
+    });
+};
+
+window.addBoardColumn = () => {
+    const label = prompt("Column Name:");
+    if (!label) return;
+    const id = label.toLowerCase().replace(/\s+/g, '');
+    const board = Store.getState().currentBoard;
+    const newColumns = [...board.columns, { id, label, color: 'var(--text-tertiary)' }];
+    Store.dispatch('UPDATE_BOARD', { id: board.id, columns: newColumns });
+};
+
+// ================================================================
+// ===== FEATURE 1: COMMENTS / ACTIVITY FEED ON TASKS =====
+// ================================================================
+function renderTaskModalTabs(taskId) {
+    const existing = document.getElementById('task-modal-tabs');
+    if (existing) existing.remove();
+
+    const container = document.createElement('div');
+    container.id = 'task-modal-tabs';
+    container.style.cssText = 'margin-top:20px;border-top:1px solid var(--border);padding-top:16px;';
+
+    container.innerHTML = `
+        <div style="display:flex;gap:0;border-bottom:1px solid var(--border);margin-bottom:16px;">
+            <button class="tab-btn active" onclick="switchModalTab('comments','${taskId}')" data-tab="comments" style="padding:8px 16px;background:none;border:none;color:var(--text-primary);cursor:pointer;border-bottom:2px solid var(--accent-pm);font-weight:600;font-size:0.8125rem;">💬 Comments</button>
+            <button class="tab-btn" onclick="switchModalTab('links','${taskId}')" data-tab="links" style="padding:8px 16px;background:none;border:none;color:var(--text-tertiary);cursor:pointer;border-bottom:2px solid transparent;font-size:0.8125rem;">🔗 Links</button>
+            <button class="tab-btn" onclick="switchModalTab('history','${taskId}')" data-tab="history" style="padding:8px 16px;background:none;border:none;color:var(--text-tertiary);cursor:pointer;border-bottom:2px solid transparent;font-size:0.8125rem;">📜 History</button>
+        </div>
+        <div id="tab-content-comments">${renderCommentsTab(taskId)}</div>
+        <div id="tab-content-links" style="display:none">${renderLinksTab(taskId)}</div>
+        <div id="tab-content-history" style="display:none">${renderHistoryTab(taskId)}</div>
+    `;
+
+    const form = document.getElementById('task-form');
+    form.appendChild(container);
+}
+
+window.switchModalTab = (tab, taskId) => {
+    ['comments', 'links', 'history'].forEach(t => {
+        const el = document.getElementById(`tab-content-${t}`);
+        const btn = document.querySelector(`[data-tab="${t}"]`);
+        if (el) el.style.display = t === tab ? 'block' : 'none';
+        if (btn) {
+            btn.style.color = t === tab ? 'var(--text-primary)' : 'var(--text-tertiary)';
+            btn.style.borderBottom = t === tab ? '2px solid var(--accent-pm)' : '2px solid transparent';
+            btn.style.fontWeight = t === tab ? '600' : '400';
+        }
+    });
+};
+
+function renderCommentsTab(taskId) {
+    const comments = Store.getState().comments.filter(c => c.taskId === taskId);
+    return `
+        <div style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+            ${comments.length === 0 ? '<div style="color:var(--text-tertiary);font-size:0.8125rem;text-align:center;padding:16px;">No comments yet. Start the conversation!</div>' :
+            comments.map(c => `
+                <div style="background:var(--bg-tertiary);padding:10px 12px;border-radius:var(--radius-md);border-left:3px solid var(--accent-pm);">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                        <strong style="font-size:0.8125rem;color:var(--accent-pm);">@${c.username}</strong>
+                        <div style="display:flex;align-items:center;gap:6px;">
+                            <span style="font-size:0.7rem;color:var(--text-tertiary);">${timeAgo(c.createdAt)}</span>
+                            <button onclick="Store.dispatch('DELETE_COMMENT','${c.id}');setTimeout(()=>renderTaskModalTabs('${taskId}'),50)" style="background:none;border:none;color:var(--text-tertiary);cursor:pointer;font-size:0.7rem;">✕</button>
+                        </div>
+                    </div>
+                    <div style="font-size:0.8125rem;color:var(--text-secondary);line-height:1.5;">${c.text}</div>
+                </div>
+            `).join('')}
+        </div>
+        <div style="display:flex;gap:8px;">
+            <input type="text" id="comment-input" placeholder="Add a comment..." style="flex:1;font-size:0.8125rem;" onkeydown="if(event.key==='Enter'){event.preventDefault();addComment('${taskId}')}">
+            <button type="button" class="btn btn-primary" style="font-size:0.8125rem;padding:6px 14px;" onclick="addComment('${taskId}')">Send</button>
+        </div>
+    `;
+}
+
+window.addComment = (taskId) => {
+    const input = document.getElementById('comment-input');
+    const text = input.value.trim();
+    if (!text) return;
+    const user = Store.getState().user;
+    Store.dispatch('ADD_COMMENT', {
+        id: generateId(),
+        taskId,
+        userId: user?.id || '',
+        username: user?.username || 'Anonymous',
+        text,
+        createdAt: new Date().toISOString()
+    });
+    input.value = '';
+    setTimeout(() => renderTaskModalTabs(taskId), 50);
+};
+
+// ================================================================
+// ===== FEATURE 2: WORK ITEM LINKS =====
+// ================================================================
+function renderLinksTab(taskId) {
+    const state = Store.getState();
+    const links = state.links.filter(l => l.sourceId === taskId || l.targetId === taskId);
+    const linkTypes = ['parent', 'child', 'related', 'blocked-by', 'blocks', 'predecessor', 'successor'];
+
+    return `
+        <div style="max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;margin-bottom:12px;">
+            ${links.length === 0 ? '<div style="color:var(--text-tertiary);font-size:0.8125rem;text-align:center;padding:16px;">No linked items</div>' :
+            links.map(l => {
+                const otherTaskId = l.sourceId === taskId ? l.targetId : l.sourceId;
+                const otherTask = state.tasks.find(t => t.id === otherTaskId);
+                const direction = l.sourceId === taskId ? l.linkType : reverseLink(l.linkType);
+                return `
+                    <div style="display:flex;align-items:center;gap:8px;background:var(--bg-tertiary);padding:8px 12px;border-radius:var(--radius-md);">
+                        <span style="font-size:0.7rem;text-transform:uppercase;color:var(--accent-pm);font-weight:600;min-width:80px;">${direction}</span>
+                        <span style="flex:1;font-size:0.8125rem;color:var(--text-primary);cursor:pointer;" onclick="closeTaskModal();setTimeout(()=>openTaskModal('${otherTaskId}'),100)">${otherTask ? otherTask.title : otherTaskId}</span>
+                        <button onclick="Store.dispatch('DELETE_LINK','${l.id}');setTimeout(()=>renderTaskModalTabs('${taskId}'),50)" style="background:none;border:none;color:var(--text-tertiary);cursor:pointer;">✕</button>
+                    </div>`;
+            }).join('')}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <select id="link-type" style="font-size:0.8125rem;min-width:100px;">
+                ${linkTypes.map(lt => `<option value="${lt}">${lt}</option>`).join('')}
+            </select>
+            <select id="link-target" style="flex:1;font-size:0.8125rem;">
+                ${state.tasks.filter(t => t.id !== taskId && t.projectId === state.currentProject).map(t => `<option value="${t.id}">${t.title}</option>`).join('')}
+            </select>
+            <button type="button" class="btn btn-primary" style="font-size:0.8125rem;padding:6px 14px;" onclick="addLink('${taskId}')">Link</button>
+        </div>
+    `;
+}
+
+function reverseLink(type) {
+    const map = { parent: 'child', child: 'parent', 'blocked-by': 'blocks', blocks: 'blocked-by', predecessor: 'successor', successor: 'predecessor', related: 'related' };
+    return map[type] || type;
+}
+
+window.addLink = (taskId) => {
+    const type = document.getElementById('link-type').value;
+    const target = document.getElementById('link-target').value;
+    if (!target) return;
+    Store.dispatch('ADD_LINK', {
+        id: generateId(),
+        sourceId: taskId,
+        targetId: target,
+        linkType: type,
+        createdAt: new Date().toISOString()
+    });
+    setTimeout(() => renderTaskModalTabs(taskId), 50);
+};
+
+// ================================================================
+// ===== FEATURE 6: TASK HISTORY / AUDIT LOG =====
+// ================================================================
+function renderHistoryTab(taskId) {
+    const history = Store.getState().history.filter(h => h.taskId === taskId);
+    if (history.length === 0) return '<div style="color:var(--text-tertiary);font-size:0.8125rem;text-align:center;padding:16px;">No history recorded</div>';
+
+    return `<div style="max-height:250px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;">
+        ${history.map(h => `
+            <div style="display:flex;align-items:flex-start;gap:8px;padding:6px 0;border-bottom:1px solid var(--border);">
+                <div style="width:6px;height:6px;border-radius:50%;background:var(--accent-pm);margin-top:6px;flex-shrink:0;"></div>
+                <div style="flex:1;font-size:0.8rem;">
+                    <strong style="color:var(--accent-pm);">@${h.username}</strong> changed <em style="color:var(--text-secondary);">${h.field}</em>
+                    <span style="color:var(--text-tertiary);">from</span> <code style="background:var(--bg-tertiary);padding:1px 4px;border-radius:3px;font-size:0.75rem;color:var(--priority-critical);">${h.oldValue || '(empty)'}</code>
+                    <span style="color:var(--text-tertiary);">→</span> <code style="background:var(--bg-tertiary);padding:1px 4px;border-radius:3px;font-size:0.75rem;color:var(--status-done);">${h.newValue || '(empty)'}</code>
+                    <div style="font-size:0.7rem;color:var(--text-tertiary);margin-top:2px;">${timeAgo(h.createdAt)}</div>
+                </div>
+            </div>
+        `).join('')}
+    </div>`;
+}
+
+function timeAgo(dateStr) {
+    const seconds = Math.floor((new Date() - new Date(dateStr)) / 1000);
+    if (seconds < 60) return 'just now';
+    if (seconds < 3600) return Math.floor(seconds / 60) + 'm ago';
+    if (seconds < 86400) return Math.floor(seconds / 3600) + 'h ago';
+    return Math.floor(seconds / 86400) + 'd ago';
+}
+
+// ================================================================
+// ===== FEATURE 3: SPRINT BURNDOWN CHART =====
+// ================================================================
+function renderBurndownChart(sprintId) {
+    const state = Store.getState();
+    const sprint = state.sprints.find(s => s.id === sprintId);
+    if (!sprint) return '';
+
+    const start = new Date(sprint.startDate);
+    const end = new Date(sprint.endDate);
+    const totalDays = Math.max(1, Math.ceil((end - start) / (1000 * 60 * 60 * 24)));
+    const sprintTasks = state.tasks.filter(t => t.sprintId === sprintId);
+    const totalPoints = sprintTasks.length;
+    const completedTasks = sprintTasks.filter(t => t.status === 'done');
+
+    // Build data points
+    const now = new Date();
+    const daysPassed = Math.min(totalDays, Math.ceil((now - start) / (1000 * 60 * 60 * 24)));
+
+    const width = 400;
+    const height = 180;
+    const padding = 35;
+    const chartW = width - padding * 2;
+    const chartH = height - padding * 2;
+
+    // Ideal line
+    const idealPoints = [];
+    for (let i = 0; i <= totalDays; i++) {
+        const x = padding + (i / totalDays) * chartW;
+        const y = padding + (i / totalDays) * chartH;
+        idealPoints.push(`${x},${y}`);
+    }
+
+    // Actual burndown (simplified: remaining = total - done over time)
+    const remainingNow = totalPoints - completedTasks.length;
+    const actualPoints = [
+        `${padding},${padding}`,
+        `${padding + (daysPassed / totalDays) * chartW},${padding + ((totalPoints - remainingNow) / Math.max(1, totalPoints)) * chartH}`
+    ];
+
+    return `
+        <div style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px;margin-top:12px;">
+            <h4 style="margin:0 0 12px;font-size:0.875rem;color:var(--text-primary);">📉 Sprint Burndown</h4>
+            <svg viewBox="0 0 ${width} ${height}" style="width:100%;max-width:${width}px;">
+                <defs>
+                    <linearGradient id="burnGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="rgba(99,102,241,0.2)"/>
+                        <stop offset="100%" stop-color="rgba(99,102,241,0)"/>
+                    </linearGradient>
+                </defs>
+                <!-- Grid -->
+                <line x1="${padding}" y1="${padding}" x2="${padding}" y2="${padding + chartH}" stroke="var(--border)" stroke-width="1"/>
+                <line x1="${padding}" y1="${padding + chartH}" x2="${padding + chartW}" y2="${padding + chartH}" stroke="var(--border)" stroke-width="1"/>
+                <!-- Labels -->
+                <text x="${padding}" y="${padding - 8}" fill="var(--text-tertiary)" font-size="10">${totalPoints} tasks</text>
+                <text x="${padding + chartW - 20}" y="${padding + chartH + 15}" fill="var(--text-tertiary)" font-size="10">Day ${totalDays}</text>
+                <text x="${padding}" y="${padding + chartH + 15}" fill="var(--text-tertiary)" font-size="10">Day 0</text>
+                <!-- Ideal Line -->
+                <polyline points="${idealPoints.join(' ')}" fill="none" stroke="var(--text-tertiary)" stroke-width="1.5" stroke-dasharray="5,5" opacity="0.5"/>
+                <!-- Actual Line -->
+                <polyline points="${actualPoints.join(' ')}" fill="none" stroke="var(--accent-pm)" stroke-width="2.5" stroke-linecap="round"/>
+                <!-- Current dot -->
+                <circle cx="${padding + (daysPassed / totalDays) * chartW}" cy="${padding + ((totalPoints - remainingNow) / Math.max(1, totalPoints)) * chartH}" r="4" fill="var(--accent-pm)"/>
+                <text x="${padding + (daysPassed / totalDays) * chartW + 8}" y="${padding + ((totalPoints - remainingNow) / Math.max(1, totalPoints)) * chartH + 4}" fill="var(--accent-pm)" font-size="10" font-weight="600">${remainingNow} left</text>
+            </svg>
+        </div>
+    `;
+}
+
+// ================================================================
+// ===== FEATURE 4: SAVED QUERIES =====
+// ================================================================
+function renderSavedQueries(state) {
+    const queries = state.queries.filter(q => q.projectId === state.currentProject);
+    if (queries.length === 0) return '';
+
+    return `
+        <div style="margin-bottom:16px;">
+            <div style="font-size:0.75rem;text-transform:uppercase;color:var(--text-tertiary);font-weight:600;margin-bottom:8px;">📌 Saved Queries</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                ${queries.map(q => `
+                    <div class="filter-chip" style="cursor:pointer;display:flex;align-items:center;gap:6px;" onclick="Store.dispatch('LOAD_QUERY', ${JSON.stringify(q.filters).replace(/"/g, '&quot;')})">
+                        ${q.name}
+                        <button onclick="event.stopPropagation();Store.dispatch('DELETE_QUERY','${q.id}')" style="background:none;border:none;color:var(--text-tertiary);cursor:pointer;font-size:0.7rem;padding:0;">✕</button>
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+    `;
+}
+
+window.saveCurrentQuery = () => {
+    const name = prompt('Query name:');
+    if (!name) return;
+    const state = Store.getState();
+    Store.dispatch('ADD_QUERY', {
+        id: generateId(),
+        name,
+        filters: { ...state.filters },
+        projectId: state.currentProject,
+        userId: state.user?.id || '',
+        createdAt: new Date().toISOString()
+    });
+};
+
+// ================================================================
+// ===== FEATURE 5: BULK OPERATIONS =====
+// ================================================================
+function renderBulkBar(state) {
+    if (state.selectedTasks.length === 0) return '';
+    return `
+        <div class="bulk-bar" style="position:sticky;top:0;z-index:50;background:var(--accent-pm);color:white;padding:10px 20px;border-radius:var(--radius-md);margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;animation:slideDown 0.2s ease;">
+            <div style="display:flex;align-items:center;gap:12px;">
+                <strong>${state.selectedTasks.length} selected</strong>
+                <button onclick="Store.dispatch('CLEAR_SELECTION')" style="background:rgba(255,255,255,0.2);border:none;color:white;padding:4px 10px;border-radius:var(--radius-sm);cursor:pointer;font-size:0.8rem;">Clear</button>
+            </div>
+            <div style="display:flex;gap:8px;">
+                <select id="bulk-status" style="font-size:0.8rem;padding:4px 8px;border-radius:var(--radius-sm);">
+                    <option value="">Move to...</option>
+                    <option value="todo">To Do</option>
+                    <option value="inprogress">In Progress</option>
+                    <option value="review">In Review</option>
+                    <option value="done">Done</option>
+                </select>
+                <button onclick="bulkMoveSelected()" style="background:rgba(255,255,255,0.2);border:none;color:white;padding:4px 12px;border-radius:var(--radius-sm);cursor:pointer;font-size:0.8rem;">Apply</button>
+                <select id="bulk-assignee" style="font-size:0.8rem;padding:4px 8px;border-radius:var(--radius-sm);">
+                    <option value="">Assign to...</option>
+                    ${state.agents.map(a => `<option value="${a.id}">${a.name}</option>`).join('')}
+                </select>
+                <button onclick="bulkAssignSelected()" style="background:rgba(255,255,255,0.2);border:none;color:white;padding:4px 12px;border-radius:var(--radius-sm);cursor:pointer;font-size:0.8rem;">Assign</button>
+                <button onclick="bulkDeleteSelected()" style="background:rgba(239,68,68,0.8);border:none;color:white;padding:4px 12px;border-radius:var(--radius-sm);cursor:pointer;font-size:0.8rem;">🗑 Delete</button>
+            </div>
+        </div>
+    `;
+}
+
+window.bulkMoveSelected = () => {
+    const status = document.getElementById('bulk-status')?.value;
+    if (!status) return;
+    Store.dispatch('BULK_UPDATE', { taskIds: Store.getState().selectedTasks, changes: { status } });
+};
+
+window.bulkAssignSelected = () => {
+    const assignee = document.getElementById('bulk-assignee')?.value;
+    if (!assignee) return;
+    Store.dispatch('BULK_UPDATE', { taskIds: Store.getState().selectedTasks, changes: { assignee } });
+};
+
+window.bulkDeleteSelected = () => {
+    showConfirm(`Delete ${Store.getState().selectedTasks.length} tasks?`, () => {
+        Store.dispatch('BULK_DELETE', Store.getState().selectedTasks);
+    });
+};
+
+// ================================================================
+// ===== FEATURE 10: WORK ITEM TEMPLATES =====
+// ================================================================
+window.saveAsTemplate = () => {
+    const name = prompt('Template name:');
+    if (!name) return;
+    const taskData = {
+        title: $('#task-title').value.trim(),
+        description: $('#task-description').value.trim(),
+        assignee: $('#task-assignee').value,
+        priority: $('#task-priority').value,
+        type: $('#task-type').value,
+        tags: $('#task-tags').value
+    };
+    Store.dispatch('ADD_TEMPLATE', {
+        id: generateId(),
+        name,
+        data: taskData,
+        projectId: Store.getState().currentProject,
+        createdAt: new Date().toISOString()
+    });
+    alert('Template saved!');
+};
+
+window.loadTemplate = (templateId) => {
+    const tmpl = Store.getState().templates.find(t => t.id === templateId);
+    if (!tmpl) return;
+    const d = tmpl.data;
+    if (d.title) $('#task-title').value = d.title;
+    if (d.description) $('#task-description').value = d.description;
+    if (d.assignee) $('#task-assignee').value = d.assignee;
+    if (d.priority) $('#task-priority').value = d.priority;
+    if (d.type) $('#task-type').value = d.type;
+    if (d.tags) $('#task-tags').value = d.tags;
+};
+
+// ================================================================
+// ===== FEATURE 11: KEYBOARD SHORTCUTS =====
+// ================================================================
+document.addEventListener('keydown', (e) => {
+    // Only when no modal is open and no input focused
+    const modal = document.getElementById('task-modal');
+    const authOverlay = document.getElementById('auth-overlay');
+    const isModalOpen = (modal && modal.style.display === 'flex') || (authOverlay && authOverlay.style.display === 'flex');
+    const isInputFocused = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
+
+    if (isModalOpen || isInputFocused) {
+        // Escape to close modal
+        if (e.key === 'Escape') {
+            closeTaskModal();
+            closeAgentModal();
+            document.getElementById('confirm-modal').style.display = 'none';
+        }
+        return;
+    }
+
+    switch (e.key.toLowerCase()) {
+        case 'n': openTaskModal(); break;
+        case 'd': Store.dispatch('SET_VIEW', 'dashboard'); break;
+        case 'b': Store.dispatch('SET_VIEW', 'board'); break;
+        case 'k': Store.dispatch('SET_VIEW', 'backlog'); break;
+        case 's': Store.dispatch('SET_VIEW', 'sprints'); break;
+        case 't': Store.dispatch('SET_VIEW', 'timeline'); break;
+        case 'a': Store.dispatch('SET_VIEW', 'agents'); break;
+        case 'p': Store.dispatch('SET_VIEW', 'projects'); break;
+        case '?': showKeyboardShortcutsHelp(); break;
+    }
+
+    // Cmd/Ctrl + K = search focus
+    if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        const searchInput = document.getElementById('search-input');
+        if (searchInput) searchInput.focus();
+    }
+});
+
+function showKeyboardShortcutsHelp() {
+    const shortcuts = [
+        ['N', 'New Task'], ['D', 'Dashboard'], ['B', 'Board'], ['K', 'Backlog'],
+        ['S', 'Sprints'], ['T', 'Timeline'], ['A', 'Agents'], ['P', 'Projects'],
+        ['?', 'This Help'], ['Esc', 'Close Modal'], ['⌘K', 'Search']
+    ];
+    showConfirm('Keyboard Shortcuts:\n' + shortcuts.map(s => `${s[0]} → ${s[1]}`).join('\n'), () => { });
+    document.getElementById('confirm-ok').textContent = 'Got it';
+    document.getElementById('confirm-ok').style.background = 'var(--accent-pm)';
+    document.getElementById('confirm-ok').style.borderColor = 'var(--accent-pm)';
+    document.getElementById('confirm-message').style.whiteSpace = 'pre-line';
+}
+
+// ================================================================
+// ===== FEATURE 12: DARK/LIGHT THEME TOGGLE =====
+// ================================================================
+window.toggleTheme = () => {
+    const current = Store.getState().theme;
+    Store.dispatch('SET_THEME', current === 'dark' ? 'light' : 'dark');
+};
+
+// ================================================================
+// ===== FEATURE 13: EXPORT TO CSV =====
+// ================================================================
+window.exportCSV = () => {
+    const state = Store.getState();
+    const tasks = state.tasks.filter(t => t.projectId === state.currentProject);
+    const headers = ['ID', 'Title', 'Status', 'Priority', 'Assignee', 'Type', 'Due Date', 'Sprint', 'Tags', 'Created', 'Updated'];
+    const rows = tasks.map(t => {
+        const agent = getAgentById(t.assignee);
+        const sprint = state.sprints.find(s => s.id === t.sprintId);
+        return [t.id, `"${t.title}"`, t.status, t.priority, agent?.name || '', t.type || 'Task', t.dueDate || '', sprint?.name || '', `"${(t.tags || []).join(',')}"`, t.createdAt || '', t.updatedAt || ''];
+    });
+    const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'agentflow-tasks.csv'; a.click();
+    URL.revokeObjectURL(url);
+};
+
+// ================================================================
+// ===== FEATURE 9: CAPACITY PLANNING (in Sprint view) =====
+// ================================================================
+function renderCapacitySection(state, sprintId) {
+    const sprintTasks = state.tasks.filter(t => t.sprintId === sprintId);
+    const agentLoads = {};
+    sprintTasks.forEach(t => {
+        if (t.assignee) {
+            if (!agentLoads[t.assignee]) agentLoads[t.assignee] = { total: 0, done: 0 };
+            agentLoads[t.assignee].total++;
+            if (t.status === 'done') agentLoads[t.assignee].done++;
+        }
+    });
+
+    return `
+        <div style="margin-top:12px;">
+            <h4 style="font-size:0.8rem;color:var(--text-tertiary);margin-bottom:8px;">Capacity by Agent</h4>
+            ${Object.entries(agentLoads).map(([agentId, load]) => {
+        const agent = getAgentById(agentId);
+        const pct = load.total > 0 ? Math.round((load.done / load.total) * 100) : 0;
+        const isOverloaded = load.total > 5;
+        return `
+                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+                        <span style="width:120px;font-size:0.8rem;color:var(--text-primary);">${agent ? agent.emoji + ' ' + agent.name.split(' ')[0] : agentId}</span>
+                        <div style="flex:1;height:8px;background:var(--bg-tertiary);border-radius:4px;overflow:hidden;">
+                            <div style="width:${pct}%;height:100%;background:${isOverloaded ? 'var(--priority-critical)' : 'var(--accent-pm)'};transition:width 0.3s;"></div>
+                        </div>
+                        <span style="font-size:0.75rem;color:${isOverloaded ? 'var(--priority-critical)' : 'var(--text-tertiary)'};">${load.done}/${load.total}${isOverloaded ? ' ⚠️' : ''}</span>
+                    </div>`;
+    }).join('')}
+        </div>
+    `;
+}
+
+// ================================================================
+// ===== FEATURE 8: CUSTOMIZABLE DASHBOARD WIDGETS =====
+// ================================================================
+function renderVelocityWidget(state) {
+    const sprints = state.sprints.filter(s => s.projectId === state.currentProject).slice(-5);
+    if (sprints.length === 0) return '';
+
+    const velocities = sprints.map(s => {
+        const tasks = state.tasks.filter(t => t.sprintId === s.id && t.status === 'done');
+        return { name: s.name, count: tasks.length };
+    });
+
+    const maxV = Math.max(...velocities.map(v => v.count), 1);
+    const barWidth = Math.floor(300 / velocities.length) - 8;
+
+    return `
+        <div class="card" style="margin-top:16px;">
+            <div class="card-header"><h3 class="card-title">📊 Velocity Chart</h3></div>
+            <div style="display:flex;align-items:flex-end;gap:8px;height:120px;padding:16px;">
+                ${velocities.map(v => `
+                    <div style="display:flex;flex-direction:column;align-items:center;flex:1;">
+                        <div style="width:${barWidth}px;height:${(v.count / maxV) * 80}px;background:linear-gradient(to top, var(--accent-pm), var(--accent-design));border-radius:4px 4px 0 0;min-height:4px;transition:height 0.5s;"></div>
+                        <span style="font-size:0.7rem;color:var(--text-tertiary);margin-top:4px;">${v.count}</span>
+                        <span style="font-size:0.65rem;color:var(--text-tertiary);max-width:${barWidth}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${v.name.substring(0, 8)}</span>
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+    `;
+}
+
+function renderTaskDistributionWidget(state) {
+    const tasks = state.tasks.filter(t => t.projectId === state.currentProject);
+    const types = {};
+    tasks.forEach(t => { types[t.type || 'Task'] = (types[t.type || 'Task'] || 0) + 1; });
+    const total = tasks.length || 1;
+    const typeColors = { Task: 'var(--accent-pm)', Bug: 'var(--priority-critical)', 'User Story': 'var(--status-inprogress)', Feature: 'var(--status-done)', Epic: 'var(--accent-design)' };
+
+    return `
+        <div class="card" style="margin-top:16px;">
+            <div class="card-header"><h3 class="card-title">🎯 Task Distribution</h3></div>
+            <div style="padding:16px;display:flex;flex-direction:column;gap:8px;">
+                ${Object.entries(types).map(([type, count]) => `
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        <span style="width:80px;font-size:0.8rem;color:var(--text-secondary);">${type}</span>
+                        <div style="flex:1;height:10px;background:var(--bg-tertiary);border-radius:5px;overflow:hidden;">
+                            <div style="width:${(count / total) * 100}%;height:100%;background:${typeColors[type] || 'var(--text-tertiary)'};border-radius:5px;transition:width 0.5s;"></div>
+                        </div>
+                        <span style="font-size:0.75rem;color:var(--text-tertiary);min-width:30px;">${count}</span>
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+    `;
+}
+

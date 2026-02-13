@@ -148,6 +148,42 @@ app.post('/api/sprints', authenticateToken, (req, res) => {
     });
 });
 
+app.delete('/api/sprints/:id', authenticateToken, (req, res) => {
+    db.run("DELETE FROM sprints WHERE id = ?", req.params.id, function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ message: 'Deleted', changes: this.changes });
+    });
+});
+
+// --- AGENTS (Protected) ---
+app.get('/api/agents', authenticateToken, (req, res) => {
+    db.all("SELECT * FROM agents", [], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        const agents = rows.map(a => ({
+            ...a,
+            skills: a.skills ? a.skills.split(',') : []
+        }));
+        res.json(agents);
+    });
+});
+
+app.post('/api/agents', authenticateToken, (req, res) => {
+    const { id, name, role, emoji, color, skills, description } = req.body;
+    const sql = "INSERT INTO agents (id, name, role, emoji, color, skills, description) VALUES (?, ?, ?, ?, ?, ?, ?)";
+    const skillsStr = Array.isArray(skills) ? skills.join(',') : skills;
+    db.run(sql, [id, name, role, emoji, color, skillsStr, description], function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ id, ...req.body });
+    });
+});
+
+app.delete('/api/agents/:id', authenticateToken, (req, res) => {
+    db.run("DELETE FROM agents WHERE id = ?", req.params.id, function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ message: 'Deleted', changes: this.changes });
+    });
+});
+
 // --- PROJECTS (Protected) ---
 app.get('/api/projects', authenticateToken, (req, res) => {
     db.all("SELECT * FROM projects", [], (err, rows) => {
@@ -211,6 +247,192 @@ app.put('/api/subtasks/:id', authenticateToken, (req, res) => {
 
 app.delete('/api/subtasks/:id', authenticateToken, (req, res) => {
     db.run("DELETE FROM subtasks WHERE id = ?", req.params.id, function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ message: 'Deleted', changes: this.changes });
+    });
+});
+
+// --- BOARDS (Protected) ---
+app.get('/api/boards', authenticateToken, (req, res) => {
+    const { projectId } = req.query;
+    let sql = "SELECT * FROM boards";
+    let params = [];
+    if (projectId) {
+        sql += " WHERE projectId = ?";
+        params.push(projectId);
+    }
+    db.all(sql, params, (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        const boards = rows.map(b => ({
+            ...b,
+            columns: JSON.parse(b.columns || '[]')
+        }));
+        res.json(boards);
+    });
+});
+
+app.post('/api/boards', authenticateToken, (req, res) => {
+    const { id, projectId, name, columns, isDefault, createdAt } = req.body;
+    const sql = "INSERT INTO boards (id, projectId, name, columns, isDefault, createdAt) VALUES (?, ?, ?, ?, ?, ?)";
+    db.run(sql, [id, projectId, name, JSON.stringify(columns), isDefault ? 1 : 0, createdAt], function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ id, ...req.body });
+    });
+});
+
+app.put('/api/boards/:id', authenticateToken, (req, res) => {
+    const { name, columns, isDefault } = req.body;
+    const sql = "UPDATE boards SET name=?, columns=?, isDefault=? WHERE id=?";
+    db.run(sql, [name, JSON.stringify(columns), isDefault ? 1 : 0, req.params.id], function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ message: 'Updated', changes: this.changes });
+    });
+});
+
+app.delete('/api/boards/:id', authenticateToken, (req, res) => {
+    db.run("DELETE FROM boards WHERE id = ?", req.params.id, function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ message: 'Deleted', changes: this.changes });
+    });
+});
+
+// --- COMMENTS (Protected) ---
+app.get('/api/comments', authenticateToken, (req, res) => {
+    const { taskId } = req.query;
+    let sql = "SELECT * FROM comments";
+    let params = [];
+    if (taskId) { sql += " WHERE taskId = ?"; params.push(taskId); }
+    sql += " ORDER BY createdAt ASC";
+    db.all(sql, params, (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json(rows);
+    });
+});
+
+app.post('/api/comments', authenticateToken, (req, res) => {
+    const { id, taskId, userId, username, text, createdAt } = req.body;
+    const sql = "INSERT INTO comments (id, taskId, userId, username, text, createdAt) VALUES (?, ?, ?, ?, ?, ?)";
+    db.run(sql, [id, taskId, userId, username, text, createdAt], function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ id, ...req.body });
+    });
+});
+
+app.delete('/api/comments/:id', authenticateToken, (req, res) => {
+    db.run("DELETE FROM comments WHERE id = ?", req.params.id, function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ message: 'Deleted', changes: this.changes });
+    });
+});
+
+// --- WORK ITEM LINKS (Protected) ---
+app.get('/api/links', authenticateToken, (req, res) => {
+    const { taskId } = req.query;
+    let sql = "SELECT * FROM work_item_links";
+    let params = [];
+    if (taskId) {
+        sql += " WHERE sourceId = ? OR targetId = ?";
+        params.push(taskId, taskId);
+    }
+    db.all(sql, params, (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json(rows);
+    });
+});
+
+app.post('/api/links', authenticateToken, (req, res) => {
+    const { id, sourceId, targetId, linkType, createdAt } = req.body;
+    const sql = "INSERT INTO work_item_links (id, sourceId, targetId, linkType, createdAt) VALUES (?, ?, ?, ?, ?)";
+    db.run(sql, [id, sourceId, targetId, linkType, createdAt], function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ id, ...req.body });
+    });
+});
+
+app.delete('/api/links/:id', authenticateToken, (req, res) => {
+    db.run("DELETE FROM work_item_links WHERE id = ?", req.params.id, function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ message: 'Deleted', changes: this.changes });
+    });
+});
+
+// --- SAVED QUERIES (Protected) ---
+app.get('/api/queries', authenticateToken, (req, res) => {
+    const { projectId } = req.query;
+    let sql = "SELECT * FROM saved_queries";
+    let params = [];
+    if (projectId) { sql += " WHERE projectId = ?"; params.push(projectId); }
+    sql += " ORDER BY createdAt DESC";
+    db.all(sql, params, (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        const queries = rows.map(q => ({ ...q, filters: JSON.parse(q.filters || '{}') }));
+        res.json(queries);
+    });
+});
+
+app.post('/api/queries', authenticateToken, (req, res) => {
+    const { id, name, filters, projectId, userId, createdAt } = req.body;
+    const sql = "INSERT INTO saved_queries (id, name, filters, projectId, userId, createdAt) VALUES (?, ?, ?, ?, ?, ?)";
+    db.run(sql, [id, name, JSON.stringify(filters), projectId, userId, createdAt], function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ id, ...req.body });
+    });
+});
+
+app.delete('/api/queries/:id', authenticateToken, (req, res) => {
+    db.run("DELETE FROM saved_queries WHERE id = ?", req.params.id, function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ message: 'Deleted', changes: this.changes });
+    });
+});
+
+// --- TASK HISTORY (Protected) ---
+app.get('/api/history', authenticateToken, (req, res) => {
+    const { taskId } = req.query;
+    let sql = "SELECT * FROM task_history";
+    let params = [];
+    if (taskId) { sql += " WHERE taskId = ?"; params.push(taskId); }
+    sql += " ORDER BY createdAt DESC LIMIT 100";
+    db.all(sql, params, (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json(rows);
+    });
+});
+
+app.post('/api/history', authenticateToken, (req, res) => {
+    const { id, taskId, userId, username, field, oldValue, newValue, createdAt } = req.body;
+    const sql = "INSERT INTO task_history (id, taskId, userId, username, field, oldValue, newValue, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+    db.run(sql, [id, taskId, userId, username, field, oldValue, newValue, createdAt], function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ id, ...req.body });
+    });
+});
+
+// --- TASK TEMPLATES (Protected) ---
+app.get('/api/templates', authenticateToken, (req, res) => {
+    const { projectId } = req.query;
+    let sql = "SELECT * FROM task_templates";
+    let params = [];
+    if (projectId) { sql += " WHERE projectId = ?"; params.push(projectId); }
+    sql += " ORDER BY createdAt DESC";
+    db.all(sql, params, (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        const templates = rows.map(t => ({ ...t, data: JSON.parse(t.data || '{}') }));
+        res.json(templates);
+    });
+});
+
+app.post('/api/templates', authenticateToken, (req, res) => {
+    const { id, name, data, projectId, createdAt } = req.body;
+    const sql = "INSERT INTO task_templates (id, name, data, projectId, createdAt) VALUES (?, ?, ?, ?, ?)";
+    db.run(sql, [id, name, JSON.stringify(data), projectId, createdAt], function (err) {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ id, ...req.body });
+    });
+});
+
+app.delete('/api/templates/:id', authenticateToken, (req, res) => {
+    db.run("DELETE FROM task_templates WHERE id = ?", req.params.id, function (err) {
         if (err) return res.status(500).json({ error: err.message });
         res.json({ message: 'Deleted', changes: this.changes });
     });
